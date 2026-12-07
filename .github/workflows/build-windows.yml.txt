@@ -1,0 +1,62 @@
+
+name: WiFiBarcodeScanner - Build Windows
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - 'WindowsReceiver/**'
+      - '.github/workflows/build-windows.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build Windows EXE
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Setup MSBuild
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Setup .NET Framework 4.7.2
+        uses: microsoft/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Build Windows Receiver
+        run: |
+          msbuild WindowsReceiver/WiFiBarcodeReceiver.sln `
+            /m `
+            /p:Configuration=Release `
+            /p:Platform="Any CPU" `
+            /verbosity:minimal
+
+      - name: Verify EXE
+        shell: pwsh
+        run: |
+          $exe = "WindowsReceiver/bin/Release/WiFiBarcodeReceiver.exe"
+          if (!(Test-Path $exe)) {
+            throw "File EXE tidak ditemukan!"
+          }
+
+      - name: Prepare release
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path release
+          Copy-Item WindowsReceiver/bin/Release/WiFiBarcodeReceiver.exe release/
+          Copy-Item WindowsReceiver/README-WINDOWS.md release/
+
+      - name: Upload Windows EXE
+        uses: actions/upload-artifact@v4
+        with:
+          name: WiFiBarcodeScanner-Windows
+          path: release/*
+          if-no-files-found: error
+          retention-days: 14
