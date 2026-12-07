@@ -223,52 +223,51 @@ namespace WiFiBarcodeReceiver
             ThreadPool.QueueUserWorkItem(_ =>
             {
                 Thread.Sleep(80);
+
+                string[] parts = text.Split(new[] { "\r\n", "\n", "\r", " ", ",", ";" }, StringSplitOptions.RemoveEmptyEntries);
+                if (parts.Length == 0) return;
+
                 var list = new List<INPUT>();
 
-                foreach (char c in text)
+                foreach (string part in parts)
                 {
-                    if (c == '\r') continue;
-                    if (c == '\n')
+                    foreach (char c in part)
                     {
-                        list.Add(MakeKeyDown(VK_RETURN));
-                        list.Add(MakeKeyUp(VK_RETURN));
-                        continue;
+                        list.Add(new INPUT
+                        {
+                            type = INPUT_KEYBOARD,
+                            U = new InputUnion
+                            {
+                                ki = new KEYBDINPUT
+                                {
+                                    wVk = 0,
+                                    wScan = c,
+                                    dwFlags = KEYEVENTF_UNICODE,
+                                    time = 0,
+                                    dwExtraInfo = IntPtr.Zero
+                                }
+                            }
+                        });
+                        list.Add(new INPUT
+                        {
+                            type = INPUT_KEYBOARD,
+                            U = new InputUnion
+                            {
+                                ki = new KEYBDINPUT
+                                {
+                                    wVk = 0,
+                                    wScan = c,
+                                    dwFlags = KEYEVENTF_UNICODE | KEYEVENTF_KEYUP,
+                                    time = 0,
+                                    dwExtraInfo = IntPtr.Zero
+                                }
+                            }
+                        });
                     }
 
-                    list.Add(new INPUT
-                    {
-                        type = INPUT_KEYBOARD,
-                        U = new InputUnion
-                        {
-                            ki = new KEYBDINPUT
-                            {
-                                wVk = 0,
-                                wScan = c,
-                                dwFlags = KEYEVENTF_UNICODE,
-                                time = 0,
-                                dwExtraInfo = IntPtr.Zero
-                            }
-                        }
-                    });
-                    list.Add(new INPUT
-                    {
-                        type = INPUT_KEYBOARD,
-                        U = new InputUnion
-                        {
-                            ki = new KEYBDINPUT
-                            {
-                                wVk = 0,
-                                wScan = c,
-                                dwFlags = KEYEVENTF_UNICODE | KEYEVENTF_KEYUP,
-                                time = 0,
-                                dwExtraInfo = IntPtr.Zero
-                            }
-                        }
-                    });
+                    list.Add(MakeKeyDown(VK_RETURN));
+                    list.Add(MakeKeyUp(VK_RETURN));
                 }
-
-                list.Add(MakeKeyDown(VK_RETURN));
-                list.Add(MakeKeyUp(VK_RETURN));
 
                 INPUT[] arr = list.ToArray();
                 SendInput((uint)arr.Length, arr, Marshal.SizeOf(typeof(INPUT)));
