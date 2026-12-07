@@ -91,23 +91,26 @@ class MainActivity : AppCompatActivity() {
         }, ContextCompat.getMainExecutor(this))
     }
 
-    // QR kotak tetap boleh dibaca di seluruh area preview. Barcode garis
-    // hanya diterima jika pusatnya melewati garis merah di tengah kamera.
+    // QR tetap dipindai di seluruh preview. Barcode 1D diperiksa
+    // pada sumbu vertikal gambar yang sudah diputar oleh ML Kit.
     private fun isInsideScanLine(code: Barcode, imageWidth: Int, imageHeight: Int, rotationDegrees: Int): Boolean {
         if (code.format == Barcode.FORMAT_QR_CODE) return true
+
         val bounds = code.boundingBox ?: return false
-        val axisCenter: Float
-        val axisLength: Int
-        if (rotationDegrees == 90 || rotationDegrees == 270) {
-            axisCenter = bounds.centerX().toFloat()
-            axisLength = imageWidth
+        // ML Kit mengembalikan boundingBox dalam orientasi gambar setelah rotasi.
+        // Untuk kamera portrait (90/270), tinggi gambar hasil rotasi = lebar proxy.
+        val rotatedImageHeight = if (rotationDegrees == 90 || rotationDegrees == 270) {
+            imageWidth
         } else {
-            axisCenter = bounds.centerY().toFloat()
-            axisLength = imageHeight
+            imageHeight
         }
-        if (axisLength <= 0) return false
-        val normalizedCenter = axisCenter / axisLength.toFloat()
-        return normalizedCenter in 0.46f..0.54f
+        if (rotatedImageHeight <= 0) return false
+
+        val barcodeCenterY = bounds.centerY().toFloat()
+        val normalizedCenterY = barcodeCenterY / rotatedImageHeight.toFloat()
+
+        // Zona toleransi di sekitar garis merah tengah preview.
+        return normalizedCenterY in 0.44f..0.56f
     }
 
     private fun playBeep() {
