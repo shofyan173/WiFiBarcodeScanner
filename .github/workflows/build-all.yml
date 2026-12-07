@@ -1,0 +1,71 @@
+name: WiFiBarcodeScanner - Build All
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    name: Android APK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract source ZIP if needed
+        shell: bash
+        run: |
+          if [ ! -d "AndroidScanner" ] && [ -f "WiFiBarcodeScanner.zip" ]; then unzip -oq "WiFiBarcodeScanner.zip" -d .; fi
+          test -d "AndroidScanner/app"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Build APK
+        working-directory: AndroidScanner
+        run: gradle --no-daemon --stacktrace assembleDebug
+      - name: Prepare named APK
+        run: |
+          mkdir -p release
+          cp "AndroidScanner/app/build/outputs/apk/debug/app-debug.apk" "release/WiFiBarcodeScanner.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WiFiBarcodeScanner-APK
+          path: release/WiFiBarcodeScanner.apk
+          if-no-files-found: error
+          retention-days: 14
+
+  windows:
+    name: Windows EXE
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract source ZIP if needed
+        shell: pwsh
+        run: |
+          if (!(Test-Path "WindowsReceiver/WiFiBarcodeReceiver.csproj") -and (Test-Path "WiFiBarcodeScanner.zip")) { Expand-Archive "WiFiBarcodeScanner.zip" "." -Force }
+          if (!(Test-Path "WindowsReceiver/WiFiBarcodeReceiver.csproj")) { throw "Folder WindowsReceiver tidak ditemukan." }
+      - uses: microsoft/setup-msbuild@v2
+      - name: Build EXE
+        run: msbuild WindowsReceiver/WiFiBarcodeReceiver.csproj /restore /m /p:Configuration=Release /p:Platform=AnyCPU /verbosity:minimal
+      - name: Verify EXE
+        shell: pwsh
+        run: |
+          if (!(Test-Path "WindowsReceiver/bin/Release/WiFiBarcodeReceiver.exe")) { throw "EXE tidak ditemukan." }
+      - name: Package Windows
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "release/Windows" | Out-Null
+          Copy-Item "WindowsReceiver/bin/Release/*" "release/Windows/" -Recurse -Force
+          Copy-Item "WindowsReceiver/README-WINDOWS.md" "release/Windows/" -Force
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WiFiBarcodeScanner-Windows
+          path: release/Windows/**
+          if-no-files-found: error
+          retention-days: 14

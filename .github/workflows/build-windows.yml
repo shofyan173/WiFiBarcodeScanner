@@ -1,0 +1,59 @@
+name: WiFiBarcodeScanner - Windows EXE
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - 'WindowsReceiver/**'
+      - 'WiFiBarcodeScanner.zip'
+      - '.github/workflows/build-windows.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    name: Build Windows Receiver
+    runs-on: windows-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Extract source ZIP if needed
+        shell: pwsh
+        run: |
+          if (!(Test-Path "WindowsReceiver/WiFiBarcodeReceiver.csproj") -and (Test-Path "WiFiBarcodeScanner.zip")) {
+            Expand-Archive -Path "WiFiBarcodeScanner.zip" -DestinationPath "." -Force
+          }
+          if (!(Test-Path "WindowsReceiver/WiFiBarcodeReceiver.csproj")) {
+            throw "Folder WindowsReceiver tidak ditemukan. Ekstrak WiFiBarcodeScanner.zip ke root repository GitHub."
+          }
+
+      - name: Setup MSBuild
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Restore and build WPF receiver
+        run: msbuild WindowsReceiver/WiFiBarcodeReceiver.csproj /restore /m /p:Configuration=Release /p:Platform=AnyCPU /verbosity:minimal
+
+      - name: Verify EXE
+        shell: pwsh
+        run: |
+          $exe = "WindowsReceiver/bin/Release/WiFiBarcodeReceiver.exe"
+          if (!(Test-Path $exe)) { throw "EXE tidak ditemukan pada $exe" }
+
+      - name: Package Windows application
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "release/Windows" | Out-Null
+          Copy-Item "WindowsReceiver/bin/Release/*" "release/Windows/" -Recurse -Force
+          Copy-Item "WindowsReceiver/README-WINDOWS.md" "release/Windows/" -Force
+
+      - name: Upload Windows artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: WiFiBarcodeScanner-Windows
+          path: release/Windows/**
+          if-no-files-found: error
+          retention-days: 14
