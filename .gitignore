@@ -1,0 +1,14 @@
+# Android / Gradle
+.gradle/
+**/build/
+local.properties
+.idea/
+*.iml
+
+# Visual Studio / MSBuild
+.vs/
+.vscode/
+**/bin/
+**/obj/
+*.user
+*.suo
