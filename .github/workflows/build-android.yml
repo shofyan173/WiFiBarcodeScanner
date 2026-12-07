@@ -3,11 +3,10 @@ name: WiFiBarcodeScanner - Android APK
 on:
   workflow_dispatch:
   push:
-    branches:
-      - main
+    branches: [main]
     paths:
       - 'AndroidScanner/**'
-      - 'WiFiBarcodeScanner.zip'
+      - 'assets/**'
       - '.github/workflows/build-android.yml'
 
 permissions:
@@ -15,22 +14,9 @@ permissions:
 
 jobs:
   build-android:
-    name: Build Android APK
     runs-on: ubuntu-latest
-    env:
-      ANDROID_HOME: /usr/local/lib/android/sdk
-      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
     steps:
-      - name: Checkout source
-        uses: actions/checkout@v4
-
-      - name: Extract source ZIP if needed
-        shell: bash
-        run: |
-          if [ ! -d "AndroidScanner" ] && [ -f "WiFiBarcodeScanner.zip" ]; then
-            unzip -oq "WiFiBarcodeScanner.zip" -d .
-          fi
-          test -d "AndroidScanner/app"
+      - uses: actions/checkout@v4
 
       - name: Setup JDK 17
         uses: actions/setup-java@v4
@@ -38,35 +24,48 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Install Android SDK packages
-        shell: bash
-        run: |
-          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-          if [ ! -x "$SDKMANAGER" ]; then
-            SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | head -n 1)
-          fi
-          yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses > /dev/null || true
-          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
 
-      - name: Setup Gradle 8.9
+      - name: Install SDK packages
+        run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Generate Android launcher icons from project artwork
+        run: |
+          python -m pip install --quiet cairosvg pillow
+          python - <<'PY'
+          import cairosvg
+          from PIL import Image
+          from io import BytesIO
+          from pathlib import Path
+          svg = Path("assets/wifi-barcode-icon.svg").read_bytes()
+          sizes = {"mdpi":48,"hdpi":72,"xhdpi":96,"xxhdpi":144,"xxxhdpi":192}
+          for density, size in sizes.items():
+              data = cairosvg.svg2png(bytestring=svg, output_width=size, output_height=size)
+              image = Image.open(BytesIO(data)).convert("RGBA")
+              for name in ("ic_launcher","ic_launcher_round"):
+                  out = Path(f"AndroidScanner/app/src/main/res/mipmap-{density}/{name}.png")
+                  out.parent.mkdir(parents=True, exist_ok=True)
+                  image.save(out, "PNG")
+          PY
+
+      - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
-      - name: Build debug APK
+      - name: Build APK
         working-directory: AndroidScanner
         run: gradle --no-daemon --stacktrace assembleDebug
 
-      - name: Verify APK
-        run: test -s "AndroidScanner/app/build/outputs/apk/debug/app-debug.apk"
-
-      - name: Prepare named APK
+      - name: Prepare APK
         run: |
           mkdir -p release
-          cp "AndroidScanner/app/build/outputs/apk/debug/app-debug.apk" "release/WiFiBarcodeScanner.apk"
+          cp AndroidScanner/app/build/outputs/apk/debug/app-debug.apk release/WiFiBarcodeScanner.apk
 
-      - name: Upload APK artifact
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
           name: WiFiBarcodeScanner-APK
           path: release/WiFiBarcodeScanner.apk
