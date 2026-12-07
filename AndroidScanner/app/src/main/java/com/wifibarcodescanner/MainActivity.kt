@@ -2,6 +2,8 @@ package com.wifibarcodescanner
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.media.AudioManager
+import android.media.ToneGenerator
 import android.os.Bundle
 import android.util.Base64
 import android.widget.Button
@@ -39,6 +41,9 @@ class MainActivity : AppCompatActivity() {
     @Volatile private var lastValue = ""
     @Volatile private var lastSentAt = 0L
     private val scanner by lazy { BarcodeScanning.getClient() }
+    private val toneGenerator by lazy {
+        ToneGenerator(AudioManager.STREAM_NOTIFICATION, 85)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -84,11 +89,18 @@ class MainActivity : AppCompatActivity() {
         }, ContextCompat.getMainExecutor(this))
     }
 
+    private fun playBeep() {
+        try {
+            toneGenerator.startTone(ToneGenerator.TONE_PROP_BEEP, 140)
+        } catch (_: Exception) {}
+    }
+
     private fun onBarcode(code: Barcode) {
         val value = code.rawValue ?: return
         val now = System.currentTimeMillis()
         if (value == lastValue && now - lastSentAt < 1500) return
         lastValue = value; lastSentAt = now
+        playBeep()
         val format = formatName(code.format)
         runOnUiThread { lastScan.text = "$value\nFormat: $format" }
         sendScan(value, format)
@@ -147,6 +159,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        try { toneGenerator.release() } catch (_: Exception) {}
         try { socket?.close() } catch (_: Exception) {}
         scanner.close(); cameraExecutor.shutdown(); networkExecutor.shutdown()
     }
