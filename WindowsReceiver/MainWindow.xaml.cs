@@ -224,50 +224,49 @@ namespace WiFiBarcodeReceiver
             {
                 Thread.Sleep(80);
 
-                string[] parts = text.Split(new[] { "\r\n", "\n", "\r", " ", ",", ";" }, StringSplitOptions.RemoveEmptyEntries);
-                if (parts.Length == 0) return;
-
+                // Kirim seluruh isi barcode sebagai satu nilai utuh.
+                // Jangan memecah berdasarkan spasi, koma, atau titik koma karena
+                // karakter tersebut bisa menjadi bagian dari payload QR Code.
                 var list = new List<INPUT>();
 
-                foreach (string part in parts)
+                foreach (char c in text)
                 {
-                    foreach (char c in part)
+                    list.Add(new INPUT
                     {
-                        list.Add(new INPUT
+                        type = INPUT_KEYBOARD,
+                        U = new InputUnion
                         {
-                            type = INPUT_KEYBOARD,
-                            U = new InputUnion
+                            ki = new KEYBDINPUT
                             {
-                                ki = new KEYBDINPUT
-                                {
-                                    wVk = 0,
-                                    wScan = c,
-                                    dwFlags = KEYEVENTF_UNICODE,
-                                    time = 0,
-                                    dwExtraInfo = IntPtr.Zero
-                                }
+                                wVk = 0,
+                                wScan = c,
+                                dwFlags = KEYEVENTF_UNICODE,
+                                time = 0,
+                                dwExtraInfo = IntPtr.Zero
                             }
-                        });
-                        list.Add(new INPUT
+                        }
+                    });
+                    list.Add(new INPUT
+                    {
+                        type = INPUT_KEYBOARD,
+                        U = new InputUnion
                         {
-                            type = INPUT_KEYBOARD,
-                            U = new InputUnion
+                            ki = new KEYBDINPUT
                             {
-                                ki = new KEYBDINPUT
-                                {
-                                    wVk = 0,
-                                    wScan = c,
-                                    dwFlags = KEYEVENTF_UNICODE | KEYEVENTF_KEYUP,
-                                    time = 0,
-                                    dwExtraInfo = IntPtr.Zero
-                                }
+                                wVk = 0,
+                                wScan = c,
+                                dwFlags = KEYEVENTF_UNICODE | KEYEVENTF_KEYUP,
+                                time = 0,
+                                dwExtraInfo = IntPtr.Zero
                             }
-                        });
-                    }
-
-                    list.Add(MakeKeyDown(VK_RETURN));
-                    list.Add(MakeKeyUp(VK_RETURN));
+                        }
+                    });
                 }
+
+                // Satu ENTER setelah satu barcode lengkap, agar kursor turun
+                // ke baris berikutnya dan siap menerima hasil scan selanjutnya.
+                list.Add(MakeKeyDown(VK_RETURN));
+                list.Add(MakeKeyUp(VK_RETURN));
 
                 INPUT[] arr = list.ToArray();
                 SendInput((uint)arr.Length, arr, Marshal.SizeOf(typeof(INPUT)));
