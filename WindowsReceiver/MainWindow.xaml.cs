@@ -10,6 +10,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Input;
 
@@ -224,49 +225,56 @@ namespace WiFiBarcodeReceiver
             {
                 Thread.Sleep(80);
 
-                // Kirim seluruh isi barcode sebagai satu nilai utuh.
-                // Jangan memecah berdasarkan spasi, koma, atau titik koma karena
-                // karakter tersebut bisa menjadi bagian dari payload QR Code.
+                // QR dus HP dapat berisi 10 IMEI. Jika tepat 10 IMEI 15 digit
+                // ditemukan, kirim satu IMEI per baris. Selain itu, pertahankan
+                // teks barcode asli sebagai satu nilai utuh.
+                MatchCollection matches = Regex.Matches(text, @"(?<!\\d)\\d{15}(?!\\d)");
+                string[] values = matches.Count == 10
+                    ? matches.Cast<Match>().Select(m => m.Value).ToArray()
+                    : new[] { text };
+
                 var list = new List<INPUT>();
 
-                foreach (char c in text)
+                foreach (string value in values)
                 {
-                    list.Add(new INPUT
+                    foreach (char c in value)
                     {
-                        type = INPUT_KEYBOARD,
-                        U = new InputUnion
+                        list.Add(new INPUT
                         {
-                            ki = new KEYBDINPUT
+                            type = INPUT_KEYBOARD,
+                            U = new InputUnion
                             {
-                                wVk = 0,
-                                wScan = c,
-                                dwFlags = KEYEVENTF_UNICODE,
-                                time = 0,
-                                dwExtraInfo = IntPtr.Zero
+                                ki = new KEYBDINPUT
+                                {
+                                    wVk = 0,
+                                    wScan = c,
+                                    dwFlags = KEYEVENTF_UNICODE,
+                                    time = 0,
+                                    dwExtraInfo = IntPtr.Zero
+                                }
                             }
-                        }
-                    });
-                    list.Add(new INPUT
-                    {
-                        type = INPUT_KEYBOARD,
-                        U = new InputUnion
+                        });
+                        list.Add(new INPUT
                         {
-                            ki = new KEYBDINPUT
+                            type = INPUT_KEYBOARD,
+                            U = new InputUnion
                             {
-                                wVk = 0,
-                                wScan = c,
-                                dwFlags = KEYEVENTF_UNICODE | KEYEVENTF_KEYUP,
-                                time = 0,
-                                dwExtraInfo = IntPtr.Zero
+                                ki = new KEYBDINPUT
+                                {
+                                    wVk = 0,
+                                    wScan = c,
+                                    dwFlags = KEYEVENTF_UNICODE | KEYEVENTF_KEYUP,
+                                    time = 0,
+                                    dwExtraInfo = IntPtr.Zero
+                                }
                             }
-                        }
-                    });
-                }
+                        });
+                    }
 
-                // Satu ENTER setelah satu barcode lengkap, agar kursor turun
-                // ke baris berikutnya dan siap menerima hasil scan selanjutnya.
-                list.Add(MakeKeyDown(VK_RETURN));
-                list.Add(MakeKeyUp(VK_RETURN));
+                    // ENTER setelah setiap IMEI agar Excel pindah ke baris berikutnya.
+                    list.Add(MakeKeyDown(VK_RETURN));
+                    list.Add(MakeKeyUp(VK_RETURN));
+                }
 
                 INPUT[] arr = list.ToArray();
                 SendInput((uint)arr.Length, arr, Marshal.SizeOf(typeof(INPUT)));
