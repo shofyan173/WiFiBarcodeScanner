@@ -77,7 +77,9 @@ class MainActivity : AppCompatActivity() {
                 val image = InputImage.fromMediaImage(media, proxy.imageInfo.rotationDegrees)
                 scanner.process(image)
                     .addOnSuccessListener { codes ->
-                        val code = codes.firstOrNull { !it.rawValue.isNullOrBlank() }
+                        val code = codes.firstOrNull { candidate ->
+                            !candidate.rawValue.isNullOrBlank() && isInsideScanLine(candidate, proxy.width, proxy.height, proxy.imageInfo.rotationDegrees)
+                        }
                         if (code != null) onBarcode(code)
                     }
                     .addOnCompleteListener { proxy.close() }
@@ -87,6 +89,25 @@ class MainActivity : AppCompatActivity() {
                 provider.bindToLifecycle(this, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
             } catch (e: Exception) { runOnUiThread { statusText.text = "Kamera gagal dibuka: ${e.message}" } }
         }, ContextCompat.getMainExecutor(this))
+    }
+
+    // QR kotak tetap boleh dibaca di seluruh area preview. Barcode garis
+    // hanya diterima jika pusatnya melewati garis merah di tengah kamera.
+    private fun isInsideScanLine(code: Barcode, imageWidth: Int, imageHeight: Int, rotationDegrees: Int): Boolean {
+        if (code.format == Barcode.FORMAT_QR_CODE) return true
+        val bounds = code.boundingBox ?: return false
+        val axisCenter: Float
+        val axisLength: Int
+        if (rotationDegrees == 90 || rotationDegrees == 270) {
+            axisCenter = bounds.centerX().toFloat()
+            axisLength = imageWidth
+        } else {
+            axisCenter = bounds.centerY().toFloat()
+            axisLength = imageHeight
+        }
+        if (axisLength <= 0) return false
+        val normalizedCenter = axisCenter / axisLength.toFloat()
+        return normalizedCenter in 0.46f..0.54f
     }
 
     private fun playBeep() {

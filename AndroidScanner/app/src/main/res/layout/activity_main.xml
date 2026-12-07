@@ -11,7 +11,9 @@
     <TextView android:id="@+id/statusText" android:text="Belum terhubung" android:textColor="#FFC857" android:padding="8dp" android:layout_width="match_parent" android:layout_height="wrap_content"/>
     <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:background="#000000">
         <androidx.camera.view.PreviewView android:id="@+id/previewView" android:layout_width="match_parent" android:layout_height="match_parent" app:implementationMode="compatible" />
-        <View android:layout_width="260dp" android:layout_height="150dp" android:layout_gravity="center" android:background="@drawable/scan_frame" />
+        <FrameLayout android:layout_width="260dp" android:layout_height="150dp" android:layout_gravity="center" android:background="@drawable/scan_frame">
+            <View android:layout_width="match_parent" android:layout_height="3dp" android:layout_gravity="center" android:layout_marginStart="12dp" android:layout_marginEnd="12dp" android:background="#FFFF3030" />
+        </FrameLayout>
     </FrameLayout>
     <TextView android:id="@+id/lastScan" android:text="Arahkan kamera ke barcode" android:textColor="#FFFFFF" android:textSize="16sp" android:padding="12dp" android:layout_width="match_parent" android:layout_height="wrap_content"/>
 </LinearLayout>
