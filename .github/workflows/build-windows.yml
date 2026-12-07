@@ -18,19 +18,34 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Generate Windows application icon
+      - name: Generate Windows icon without native Cairo dependency
         shell: pwsh
         run: |
-          python -m pip install --quiet cairosvg pillow
+          python -m pip install --quiet pillow
           @'
-          import cairosvg
-          from PIL import Image
-          from io import BytesIO
-          from pathlib import Path
-          svg = Path("assets/wifi-barcode-icon.svg").read_bytes()
-          png = cairosvg.svg2png(bytestring=svg, output_width=256, output_height=256)
-          image = Image.open(BytesIO(png)).convert("RGBA")
-          image.save("WindowsReceiver/app.ico", format="ICO", sizes=[(16,16),(24,24),(32,32),(48,48),(64,64),(128,128),(256,256)])
+          from PIL import Image, ImageDraw
+          im = Image.new("RGBA", (256, 256), "white")
+          d = ImageDraw.Draw(im)
+          # Phone body and top speaker, based on the supplied monochrome reference.
+          d.rounded_rectangle((72, 18, 184, 220), radius=27, outline="black", width=9, fill="white")
+          d.rounded_rectangle((112, 31, 153, 40), radius=5, fill="black")
+          d.ellipse((164, 31, 173, 40), fill="black")
+          # Barcode/QR scanning brackets and blocks.
+          d.line([(91, 91), (91, 72), (117, 72)], fill="black", width=8)
+          d.line([(139, 72), (165, 72), (165, 91)], fill="black", width=8)
+          d.rectangle((105, 99, 125, 119), outline="black", width=7)
+          d.rectangle((139, 99, 159, 119), outline="black", width=7)
+          d.rectangle((105, 137, 125, 157), outline="black", width=7)
+          for x,y in [(140,137),(151,137),(140,148),(162,148),(151,159)]:
+              d.rectangle((x,y,x+8,y+8), fill="black")
+          d.line([(91, 137), (91, 166), (117, 166)], fill="black", width=8)
+          d.line([(139, 166), (165, 166), (165, 137)], fill="black", width=8)
+          # Hand grip and down arrow cue.
+          d.arc((34, 73, 100, 135), 90, 265, fill="black", width=10)
+          d.arc((30, 118, 102, 171), 80, 275, fill="black", width=10)
+          d.arc((32, 157, 102, 211), 80, 275, fill="black", width=10)
+          d.line([(176, 88), (195, 116), (202, 151), (193, 183), (218, 201), (188, 232), (170, 205), (152, 202)], fill="black", width=9, joint="curve")
+          im.save("WindowsReceiver/app.ico", format="ICO", sizes=[(16,16),(24,24),(32,32),(48,48),(64,64),(128,128),(256,256)])
           '@ | Set-Content -Encoding UTF8 make_icon.py
           python make_icon.py
 
