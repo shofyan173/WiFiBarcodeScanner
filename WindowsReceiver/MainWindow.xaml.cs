@@ -32,6 +32,7 @@ namespace WiFiBarcodeReceiver
         private TcpListener _listener;
         private CancellationTokenSource _cancel;
         private int _counter;
+        private readonly HashSet<string> _seenImeis = new HashSet<string>(StringComparer.Ordinal);
 
         public MainWindow()
         {
@@ -124,7 +125,37 @@ namespace WiFiBarcodeReceiver
 
         private void AddScan(string value, string format, string device, DateTime time)
         {
-            var item = new ScanItem { Number = ++_counter, Time = time.ToString("yyyy-MM-dd HH:mm:ss"), Value = value, Format = format, Device = String.IsNullOrWhiteSpace(device) ? "Android" : device };
+            string sourceDevice = String.IsNullOrWhiteSpace(device) ? "Android" : device;
+            MatchCollection matches = Regex.Matches(value, @"(?<!\d)\d{15}(?!\d)");
+            if (matches.Count == 1 || matches.Count == 10)
+            {
+                var accepted = matches.Cast<Match>()
+                    .Select(m => m.Value)
+                    .Distinct(StringComparer.Ordinal)
+                    .Where(imei => _seenImeis.Add(imei))
+                    .ToArray();
+
+                if (accepted.Length == 0)
+                {
+                    FooterText.Text = "IMEI sudah pernah discan — duplikat diabaikan";
+                    return;
+                }
+
+                foreach (string imei in accepted)
+                {
+                    var imeiItem = new ScanItem { Number = ++_counter, Time = time.ToString("yyyy-MM-dd HH:mm:ss"), Value = imei, Format = format, Device = sourceDevice };
+                    _items.Insert(0, imeiItem);
+                }
+
+                CountText.Text = _items.Count + " barcode";
+                FooterText.Text = accepted.Length < matches.Count
+                    ? "Scan diterima: " + accepted.Length + " IMEI baru • duplikat diabaikan"
+                    : "Scan diterima: " + accepted.Length + " IMEI • " + sourceDevice;
+                if (KeyboardMode.IsChecked == true) KeyboardOutput.TypeText(String.Join("\n", accepted));
+                return;
+            }
+
+            var item = new ScanItem { Number = ++_counter, Time = time.ToString("yyyy-MM-dd HH:mm:ss"), Value = value, Format = format, Device = sourceDevice };
             _items.Insert(0, item);
             CountText.Text = _items.Count + " barcode";
             FooterText.Text = "Barcode diterima dari " + item.Device + " • " + item.Time;
@@ -139,7 +170,7 @@ namespace WiFiBarcodeReceiver
         private void Clear_Click(object sender, RoutedEventArgs e)
         {
             if (MessageBox.Show("Hapus seluruh daftar scan?", "Konfirmasi", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
-            _items.Clear(); _counter = 0; CountText.Text = "0 barcode";
+            _items.Clear(); _seenImeis.Clear(); _counter = 0; CountText.Text = "0 barcode";
         }
 
         private void Export_Click(object sender, RoutedEventArgs e)
@@ -228,10 +259,12 @@ namespace WiFiBarcodeReceiver
                 // QR dus HP dapat berisi 10 IMEI. Jika tepat 10 IMEI 15 digit
                 // ditemukan, kirim satu IMEI per baris. Selain itu, pertahankan
                 // teks barcode asli sebagai satu nilai utuh.
-                MatchCollection matches = Regex.Matches(text, @"(?<!\\d)\\d{15}(?!\\d)");
-                string[] values = matches.Count == 10
-                    ? matches.Cast<Match>().Select(m => m.Value).ToArray()
-                    : new[] { text };
+                MatchCollection matches = Regex.Matches(text, @"(?<!\d)\d{15}(?!\d)");
+                string[] values = text.Contains("\n")
+                    ? text.Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries)
+                    : matches.Count == 10
+                        ? matches.Cast<Match>().Select(m => m.Value).ToArray()
+                        : new[] { text };
 
                 var list = new List<INPUT>();
 
