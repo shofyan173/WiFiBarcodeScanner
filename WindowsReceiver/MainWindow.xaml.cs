@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
@@ -164,34 +165,152 @@ namespace WiFiBarcodeReceiver
     internal static class KeyboardOutput
     {
         [StructLayout(LayoutKind.Sequential)]
-        private struct INPUT { public uint type; public InputUnion U; }
-        [StructLayout(LayoutKind.Explicit)]
-        private struct InputUnion { [FieldOffset(0)] public KEYBDINPUT ki; }
+        private struct MOUSEINPUT
+        {
+            public int dx;
+            public int dy;
+            public uint mouseData;
+            public uint dwFlags;
+            public uint time;
+            public IntPtr dwExtraInfo;
+        }
+
         [StructLayout(LayoutKind.Sequential)]
-        private struct KEYBDINPUT { public ushort wVk; public ushort wScan; public uint dwFlags; public uint time; public IntPtr dwExtraInfo; }
-        [DllImport("user32.dll", SetLastError = true)] private static extern uint SendInput(uint nInputs, INPUT[] pInputs, int cbSize);
-        private const uint INPUT_KEYBOARD = 1, KEYEVENTF_UNICODE = 4, KEYEVENTF_KEYUP = 2;
+        private struct KEYBDINPUT
+        {
+            public ushort wVk;
+            public ushort wScan;
+            public uint dwFlags;
+            public uint time;
+            public IntPtr dwExtraInfo;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct HARDWAREINPUT
+        {
+            public uint uMsg;
+            public ushort wParamL;
+            public ushort wParamH;
+        }
+
+        [StructLayout(LayoutKind.Explicit)]
+        private struct InputUnion
+        {
+            [FieldOffset(0)] public MOUSEINPUT mi;
+            [FieldOffset(0)] public KEYBDINPUT ki;
+            [FieldOffset(0)] public HARDWAREINPUT hi;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct INPUT
+        {
+            public uint type;
+            public InputUnion U;
+        }
+
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern uint SendInput(uint nInputs, INPUT[] pInputs, int cbSize);
+
+        private const uint INPUT_KEYBOARD = 1;
+        private const uint KEYEVENTF_KEYUP = 0x0002;
+        private const uint KEYEVENTF_UNICODE = 0x0004;
         private const ushort VK_RETURN = 0x0D;
 
         public static void TypeText(string text)
         {
             if (String.IsNullOrEmpty(text)) return;
-            // Small delay lets the receiver finish updating its grid before typing into the foreground application.
+
             ThreadPool.QueueUserWorkItem(_ =>
             {
                 Thread.Sleep(80);
+                var list = new List<INPUT>();
+
                 foreach (char c in text)
                 {
-                    INPUT down = new INPUT { type = INPUT_KEYBOARD, U = new InputUnion { ki = new KEYBDINPUT { wScan = c, dwFlags = KEYEVENTF_UNICODE } } };
-                    INPUT up = new INPUT { type = INPUT_KEYBOARD, U = new InputUnion { ki = new KEYBDINPUT { wScan = c, dwFlags = KEYEVENTF_UNICODE | KEYEVENTF_KEYUP } } };
-                    SendInput(1, new[] { down }, Marshal.SizeOf(typeof(INPUT)));
-                    SendInput(1, new[] { up }, Marshal.SizeOf(typeof(INPUT)));
+                    if (c == '\r') continue;
+                    if (c == '\n')
+                    {
+                        list.Add(MakeKeyDown(VK_RETURN));
+                        list.Add(MakeKeyUp(VK_RETURN));
+                        continue;
+                    }
+
+                    list.Add(new INPUT
+                    {
+                        type = INPUT_KEYBOARD,
+                        U = new InputUnion
+                        {
+                            ki = new KEYBDINPUT
+                            {
+                                wVk = 0,
+                                wScan = c,
+                                dwFlags = KEYEVENTF_UNICODE,
+                                time = 0,
+                                dwExtraInfo = IntPtr.Zero
+                            }
+                        }
+                    });
+                    list.Add(new INPUT
+                    {
+                        type = INPUT_KEYBOARD,
+                        U = new InputUnion
+                        {
+                            ki = new KEYBDINPUT
+                            {
+                                wVk = 0,
+                                wScan = c,
+                                dwFlags = KEYEVENTF_UNICODE | KEYEVENTF_KEYUP,
+                                time = 0,
+                                dwExtraInfo = IntPtr.Zero
+                            }
+                        }
+                    });
                 }
-                INPUT enterDown = new INPUT { type = INPUT_KEYBOARD, U = new InputUnion { ki = new KEYBDINPUT { wVk = VK_RETURN } } };
-                INPUT enterUp = new INPUT { type = INPUT_KEYBOARD, U = new InputUnion { ki = new KEYBDINPUT { wVk = VK_RETURN, dwFlags = KEYEVENTF_KEYUP } } };
-                SendInput(1, new[] { enterDown }, Marshal.SizeOf(typeof(INPUT)));
-                SendInput(1, new[] { enterUp }, Marshal.SizeOf(typeof(INPUT)));
+
+                list.Add(MakeKeyDown(VK_RETURN));
+                list.Add(MakeKeyUp(VK_RETURN));
+
+                INPUT[] arr = list.ToArray();
+                SendInput((uint)arr.Length, arr, Marshal.SizeOf(typeof(INPUT)));
             });
+        }
+
+        private static INPUT MakeKeyDown(ushort vk)
+        {
+            return new INPUT
+            {
+                type = INPUT_KEYBOARD,
+                U = new InputUnion
+                {
+                    ki = new KEYBDINPUT
+                    {
+                        wVk = vk,
+                        wScan = 0,
+                        dwFlags = 0,
+                        time = 0,
+                        dwExtraInfo = IntPtr.Zero
+                    }
+                }
+            };
+        }
+
+        private static INPUT MakeKeyUp(ushort vk)
+        {
+            return new INPUT
+            {
+                type = INPUT_KEYBOARD,
+                U = new InputUnion
+                {
+                    ki = new KEYBDINPUT
+                    {
+                        wVk = vk,
+                        wScan = 0,
+                        dwFlags = KEYEVENTF_KEYUP,
+                        time = 0,
+                        dwExtraInfo = IntPtr.Zero
+                    }
+                }
+            };
         }
     }
 }
