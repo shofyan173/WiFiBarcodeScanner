@@ -15,6 +15,9 @@ permissions:
 jobs:
   build-android:
     runs-on: ubuntu-latest
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
     steps:
       - uses: actions/checkout@v4
 
@@ -24,15 +27,25 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Locate Android SDK tools
+        shell: bash
+        run: |
+          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/build-tools/35.0.0" >> "$GITHUB_PATH"
+          if [ ! -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then
+            SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | head -n 1)"
+            test -n "$SDKMANAGER"
+            echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
+          fi
 
-      - name: Install SDK packages
+      - name: Accept licenses and install SDK packages
+        shell: bash
         run: |
           yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+          sdkmanager --install "platforms;android-35" "build-tools;35.0.0" "platform-tools"
 
-      - name: Generate Android launcher icons from project artwork
+      - name: Generate Android launcher icons
         run: |
           python -m pip install --quiet cairosvg pillow
           python - <<'PY'
@@ -43,9 +56,9 @@ jobs:
           svg = Path("assets/wifi-barcode-icon.svg").read_bytes()
           sizes = {"mdpi":48,"hdpi":72,"xhdpi":96,"xxhdpi":144,"xxxhdpi":192}
           for density, size in sizes.items():
-              data = cairosvg.svg2png(bytestring=svg, output_width=size, output_height=size)
-              image = Image.open(BytesIO(data)).convert("RGBA")
-              for name in ("ic_launcher","ic_launcher_round"):
+              png = cairosvg.svg2png(bytestring=svg, output_width=size, output_height=size)
+              image = Image.open(BytesIO(png)).convert("RGBA")
+              for name in ("ic_launcher", "ic_launcher_round"):
                   out = Path(f"AndroidScanner/app/src/main/res/mipmap-{density}/{name}.png")
                   out.parent.mkdir(parents=True, exist_ok=True)
                   image.save(out, "PNG")
@@ -60,8 +73,9 @@ jobs:
         working-directory: AndroidScanner
         run: gradle --no-daemon --stacktrace assembleDebug
 
-      - name: Prepare APK
+      - name: Verify and rename APK
         run: |
+          test -s AndroidScanner/app/build/outputs/apk/debug/app-debug.apk
           mkdir -p release
           cp AndroidScanner/app/build/outputs/apk/debug/app-debug.apk release/WiFiBarcodeScanner.apk
 
