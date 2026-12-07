@@ -12,7 +12,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: microsoft/setup-msbuild@v2
       - name: Build WPF receiver
-        run: msbuild WindowsReceiver/WiFiBarcodeReceiver.sln /m /p:Configuration=Release /p:Platform="Any CPU"
+        run: msbuild WiFiBarcodeScanner/WindowsReceiver/WiFiBarcodeReceiver.sln /m /p:Configuration=Release /p:Platform="Any CPU"
       - uses: actions/upload-artifact@v4
         with:
           name: WiFiBarcodeReceiver-Windows
