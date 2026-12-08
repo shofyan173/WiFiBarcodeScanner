@@ -33,10 +33,17 @@ namespace WiFiBarcodeReceiver
         private CancellationTokenSource _cancel;
         private int _counter;
         private readonly HashSet<string> _seenImeis = new HashSet<string>(StringComparer.Ordinal);
+        private bool _blockDuplicateImeis = true;
+        private bool _loadingSettings;
+        private string SettingsFile => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "WiFiBarcodeReceiver", "settings.ini");
 
         public MainWindow()
         {
             InitializeComponent();
+            _blockDuplicateImeis = LoadDuplicateSetting();
+            _loadingSettings = true;
+            DuplicateMode.IsChecked = _blockDuplicateImeis;
+            _loadingSettings = false;
             ScanGrid.ItemsSource = _items;
             IpAddress.Text = GetLocalIPv4();
             StartServer();
@@ -129,11 +136,9 @@ namespace WiFiBarcodeReceiver
             MatchCollection matches = Regex.Matches(value, @"(?<!\d)\d{15}(?!\d)");
             if (matches.Count == 1 || matches.Count == 10)
             {
-                var accepted = matches.Cast<Match>()
-                    .Select(m => m.Value)
-                    .Distinct(StringComparer.Ordinal)
-                    .Where(imei => _seenImeis.Add(imei))
-                    .ToArray();
+                var accepted = _blockDuplicateImeis
+                    ? matches.Cast<Match>().Select(m => m.Value).Distinct(StringComparer.Ordinal).Where(imei => _seenImeis.Add(imei)).ToArray()
+                    : matches.Cast<Match>().Select(m => m.Value).ToArray();
 
                 if (accepted.Length == 0)
                 {
@@ -160,6 +165,39 @@ namespace WiFiBarcodeReceiver
             CountText.Text = _items.Count + " barcode";
             FooterText.Text = "Barcode diterima dari " + item.Device + " • " + item.Time;
             if (KeyboardMode.IsChecked == true) KeyboardOutput.TypeText(value);
+        }
+
+        private bool LoadDuplicateSetting()
+        {
+            try
+            {
+                if (!File.Exists(SettingsFile)) return true;
+                return !String.Equals(File.ReadAllText(SettingsFile).Trim(), "false", StringComparison.OrdinalIgnoreCase);
+            }
+            catch { return true; }
+        }
+
+        private void DuplicateMode_Changed(object sender, RoutedEventArgs e)
+        {
+            if (_loadingSettings) return;
+            _blockDuplicateImeis = DuplicateMode.IsChecked == true;
+            if (_blockDuplicateImeis)
+            {
+                _seenImeis.Clear();
+                foreach (var item in _items)
+                {
+                    MatchCollection existing = Regex.Matches(item.Value ?? "", @"(?<!\\d)\\d{15}(?!\\d)");
+                    foreach (Match match in existing) _seenImeis.Add(match.Value);
+                }
+            }
+            try
+            {
+                string directory = Path.GetDirectoryName(SettingsFile);
+                Directory.CreateDirectory(directory);
+                File.WriteAllText(SettingsFile, _blockDuplicateImeis ? "true" : "false");
+            }
+            catch { }
+            FooterText.Text = _blockDuplicateImeis ? "Blokir IMEI duplikat aktif" : "Blokir IMEI duplikat nonaktif";
         }
 
         private void CopyIp_Click(object sender, RoutedEventArgs e)
