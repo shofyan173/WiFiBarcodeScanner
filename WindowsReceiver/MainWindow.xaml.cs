@@ -186,7 +186,7 @@ namespace WiFiBarcodeReceiver
                 _seenImeis.Clear();
                 foreach (var item in _items)
                 {
-                    MatchCollection existing = Regex.Matches(item.Value ?? "", @"(?<!\\d)\\d{15}(?!\\d)");
+                    MatchCollection existing = Regex.Matches(item.Value ?? "", @"(?<!\d)\d{15}(?!\d)");
                     foreach (Match match in existing) _seenImeis.Add(match.Value);
                 }
             }
